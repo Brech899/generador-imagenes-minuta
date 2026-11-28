@@ -499,7 +499,19 @@ function extractMenuItems(rawText){
     if(mode === 'breakfast' && p) breakfast.push(p);
     if(mode === 'lunch' && p) lunch.push(p);
   });
-  return { breakfast, lunch };
+  return { breakfast: breakfast.map(cleanItem).filter(Boolean), lunch: lunch.map(cleanItem).filter(Boolean) };
+}
+
+// Quita las siglas técnicas del PDF que ensucian la imagen: (V), (D), (CT), (CC), (CF),
+// (PFPM), (PAPPM), (CMAPM), (L), (H), (CH)... además de (fresco) y (limn trozo) / (limn tr.
+// Se mantienen textos como (INTEGRAL) o (BLANCO).
+function cleanItem(t){
+  return (t||'')
+    .replace(/\(\s*[A-ZÁÉÍÓÚÑ]{1,5}\s*\)/g, '')   // siglas de 1 a 5 letras en mayúscula
+    .replace(/\(\s*fresco\s*\)/gi, '')
+    .replace(/\(\s*limn[^)]*\)?/gi, '')            // (limn trozo) o cortado: (limn tr
+    .replace(/\s{2,}/g, ' ')
+    .trim();
 }
 
 const daysBody = document.getElementById('daysBody');
