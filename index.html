@@ -125,7 +125,7 @@
 
   .preview-area{display:flex;gap:22px;flex-wrap:wrap;align-items:flex-start;margin-top:18px;}
   canvas#mainPreview{
-    width:320px;height:320px;border-radius:14px;border:1px solid var(--line);
+    width:320px;height:auto;border-radius:14px;border:1px solid var(--line);
     box-shadow:0 6px 22px rgba(38,36,31,0.10);
   }
   .thumb-grid{display:flex;flex-wrap:wrap;gap:10px;flex:1;}
@@ -133,7 +133,7 @@
     width:84px;height:84px;border-radius:10px;overflow:hidden;border:1px solid var(--line);
     cursor:pointer;position:relative;
   }
-  .thumb canvas{width:100%;height:100%;display:block;}
+  .thumb canvas{width:100%;height:100%;display:block;object-fit:cover;object-position:top;}
   .thumb.empty{display:flex;align-items:center;justify-content:center;background:var(--cream);
     color:rgba(38,36,31,0.35);font-size:11px;text-align:center;padding:6px;cursor:default;}
 
@@ -642,8 +642,60 @@ function drawHeaderPattern(ctx, dayName, W, H){
 
 
 // ---- Canvas rendering ----
+
+// Dibuja desayuno + almuerzo y devuelve la posición y donde termina el contenido.
+function drawMeals(ctx, d, color, W, headerH){
+  // meal sections: desayuno first, then almuerzo, each with its own label
+  const breakfast = (d.breakfast||[]).filter(Boolean);
+  const lunch = (d.lunch||[]).filter(Boolean);
+  const totalItems = breakfast.length + lunch.length;
+  const fontSize = totalItems > 11 ? 24 : totalItems > 9 ? 27 : totalItems > 7 ? 31 : totalItems > 5 ? 36 : 42;
+  const lineGap = fontSize * 1.5;
+  const labelSize = Math.max(22, Math.round(fontSize*0.62));
+  const maxWidth = W - 200;
+  const bulletR = fontSize*0.13;
+
+  let y = headerH + 70;
+
+  function drawSection(label, items){
+    if(items.length === 0) return;
+    ctx.font = `800 ${labelSize}px Arial, Helvetica, sans-serif`;
+    const tw = ctx.measureText(label).width;
+    ctx.fillStyle = color;
+    ctx.beginPath(); ctx.roundRect(60, y-labelSize-6, tw+40, labelSize+20, (labelSize+20)/2); ctx.fill();
+    ctx.fillStyle = '#FBF3E4';
+    ctx.fillText(label, 80, y);
+    y += labelSize + fontSize*0.55 + Math.round(fontSize*0.5); // aire entre el título y el texto
+    ctx.font = `500 ${fontSize}px Arial, Helvetica, sans-serif`;
+    items.forEach(item=>{
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(70, y - fontSize*0.35, bulletR, 0, Math.PI*2);
+      ctx.fill();
+      ctx.fillStyle = '#26241F';
+      y = wrapText(ctx, item, 100, y, maxWidth - 40, lineGap);
+      y += lineGap*0.3;
+    });
+    y += fontSize*0.65;
+  }
+
+  drawSection('DESAYUNO', breakfast);
+  drawSection('ALMUERZO', lunch);
+  return y;
+}
+
+let _scratch = null;
+function scratchCtx(){
+  if(!_scratch){ const c = document.createElement('canvas'); c.width = 1080; c.height = 1080; _scratch = c.getContext('2d'); }
+  return _scratch;
+}
+
 function drawMenuCard(ctx, d, schoolName, igHandle){
-  const W = 1080, H = 1080;
+  const W = 1080;
+  // mide cuánto ocupa el texto; si no cabe en 1080, la imagen se alarga hacia abajo
+  const endY = drawMeals(scratchCtx(), d, colorForDay(d.day), W, 300);
+  const H = Math.max(1080, Math.ceil(endY + 140));
+  if(ctx.canvas.height !== H) ctx.canvas.height = H;
   const color = colorForDay(d.day);
   ctx.clearRect(0,0,W,H);
 
@@ -691,42 +743,7 @@ function drawMenuCard(ctx, d, schoolName, igHandle){
 
   drawBodyDecor(ctx, color, W, H, headerH);
 
-  // meal sections: desayuno first, then almuerzo, each with its own label
-  const breakfast = (d.breakfast||[]).filter(Boolean);
-  const lunch = (d.lunch||[]).filter(Boolean);
-  const totalItems = breakfast.length + lunch.length;
-  const fontSize = totalItems > 11 ? 24 : totalItems > 9 ? 27 : totalItems > 7 ? 31 : totalItems > 5 ? 36 : 42;
-  const lineGap = fontSize * 1.5;
-  const labelSize = Math.max(22, Math.round(fontSize*0.62));
-  const maxWidth = W - 200;
-  const bulletR = fontSize*0.13;
-
-  let y = headerH + 70;
-
-  function drawSection(label, items){
-    if(items.length === 0) return;
-    ctx.font = `800 ${labelSize}px Arial, Helvetica, sans-serif`;
-    const tw = ctx.measureText(label).width;
-    ctx.fillStyle = color;
-    ctx.beginPath(); ctx.roundRect(60, y-labelSize-6, tw+40, labelSize+20, (labelSize+20)/2); ctx.fill();
-    ctx.fillStyle = '#FBF3E4';
-    ctx.fillText(label, 80, y);
-    y += labelSize + fontSize*0.55 + Math.round(fontSize*0.5); // aire entre el título y el texto
-    ctx.font = `500 ${fontSize}px Arial, Helvetica, sans-serif`;
-    items.forEach(item=>{
-      ctx.fillStyle = color;
-      ctx.beginPath();
-      ctx.arc(70, y - fontSize*0.35, bulletR, 0, Math.PI*2);
-      ctx.fill();
-      ctx.fillStyle = '#26241F';
-      y = wrapText(ctx, item, 100, y, maxWidth - 40, lineGap);
-      y += lineGap*0.3;
-    });
-    y += fontSize*0.65;
-  }
-
-  drawSection('DESAYUNO', breakfast);
-  drawSection('ALMUERZO', lunch);
+  drawMeals(ctx, d, color, W, headerH);
 
   // footer
   ctx.strokeStyle = 'rgba(38,36,31,0.18)';
