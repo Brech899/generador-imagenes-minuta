@@ -711,7 +711,7 @@ function drawMenuCard(ctx, d, schoolName, igHandle){
     ctx.beginPath(); ctx.roundRect(60, y-labelSize-6, tw+40, labelSize+20, (labelSize+20)/2); ctx.fill();
     ctx.fillStyle = '#FBF3E4';
     ctx.fillText(label, 80, y);
-    y += labelSize + fontSize*0.55;
+    y += labelSize + fontSize*0.55 + Math.round(fontSize*0.5); // aire entre el título y el texto
     ctx.font = `500 ${fontSize}px Arial, Helvetica, sans-serif`;
     items.forEach(item=>{
       ctx.fillStyle = color;
