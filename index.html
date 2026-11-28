@@ -137,6 +137,14 @@
   .thumb.empty{display:flex;align-items:center;justify-content:center;background:var(--cream);
     color:rgba(38,36,31,0.35);font-size:11px;text-align:center;padding:6px;cursor:default;}
 
+
+  .source-tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;}
+  .tab{
+    border:1px solid var(--line);background:var(--cream);color:var(--charcoal);
+    border-radius:999px;padding:9px 16px;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit;
+  }
+  .tab:hover{border-color:var(--teal);}
+  .tab.active{background:var(--teal);color:#fff;border-color:var(--teal);}
   .hidden{display:none !important;}
   .help{font-size:12px;color:rgba(38,36,31,0.55);margin-top:10px;line-height:1.5;}
 </style>
@@ -150,11 +158,23 @@
   </header>
 
   <div class="card">
-    <h2><span class="n">1</span>Sube el PDF de la minuta mensual</h2>
-    <div class="drop" id="dropZone">
-      <input type="file" id="fileInput" accept="application/pdf">
-      <span class="icon">📄</span>
-      <span class="txt"><b>Haz clic para elegir el PDF</b> o arrástralo aquí</span>
+    <h2><span class="n">1</span>Elige la minuta mensual</h2>
+    <div class="source-tabs">
+      <button class="tab active" id="tabSite" type="button">📌 Usar la minuta del sitio</button>
+      <button class="tab" id="tabUpload" type="button">📄 Subir otro PDF</button>
+    </div>
+    <div id="sitePane">
+      <p class="help" style="margin-top:0;">Usa el archivo <b>minuta.pdf</b> que está publicado junto a esta página. Cuando lo actualices en GitHub, aquí se carga el nuevo automáticamente.</p>
+      <div class="row-actions" style="margin-top:8px;">
+        <button class="btn btn-ghost" id="reloadSiteBtn" type="button">↻ Volver a cargar la minuta del sitio</button>
+      </div>
+    </div>
+    <div id="uploadPane" class="hidden">
+      <div class="drop" id="dropZone">
+        <input type="file" id="fileInput" accept="application/pdf">
+        <span class="icon">📄</span>
+        <span class="txt"><b>Haz clic para elegir el PDF</b> o arrástralo aquí</span>
+      </div>
     </div>
     <div class="status" id="uploadStatus"></div>
   </div>
@@ -255,15 +275,19 @@ async function handleFile(file){
   }
   uploadStatus.textContent = 'Leyendo el PDF...';
   uploadStatus.className = 'status';
+  await processBuffer(await file.arrayBuffer(), 'subida');
+}
+
+// Procesa un PDF (ya sea subido o el del sitio) y rellena la tabla
+async function processBuffer(buf, origin){
   try{
-    const buf = await file.arrayBuffer();
     const pdf = await pdfjsLib.getDocument({data: buf}).promise;
     const days = await extractDaysFromPdf(pdf);
     if(days.length === 0){
       uploadStatus.textContent = 'No pude detectar la tabla de días automáticamente. Se abrió vacío para que lo completes a mano.';
       uploadStatus.className = 'status err';
     } else {
-      uploadStatus.textContent = `Listo — se detectó el almuerzo de ${days.length} días. Revísalos abajo antes de generar las imágenes.`;
+      uploadStatus.textContent = `Listo — minuta ${origin}: se detectó el almuerzo de ${days.length} días. Revísalos abajo antes de generar las imágenes.`;
       uploadStatus.className = 'status ok';
     }
     state.days = days;
@@ -277,6 +301,42 @@ async function handleFile(file){
     uploadStatus.className = 'status err';
   }
 }
+
+// ---- Fuente de la minuta: la del sitio o una subida a mano ----
+const MINUTA_URL = 'minuta.pdf'; // súbela al repo junto a este archivo
+
+function setSource(mode){
+  const site = mode === 'site';
+  document.getElementById('tabSite').classList.toggle('active', site);
+  document.getElementById('tabUpload').classList.toggle('active', !site);
+  document.getElementById('sitePane').classList.toggle('hidden', !site);
+  document.getElementById('uploadPane').classList.toggle('hidden', site);
+}
+
+async function loadSiteMinuta(){
+  uploadStatus.textContent = 'Cargando la minuta del sitio...';
+  uploadStatus.className = 'status';
+  let buf;
+  try{
+    const res = await fetch(MINUTA_URL + '?v=' + Date.now(), {cache:'no-store'});
+    if(!res.ok) throw new Error('HTTP ' + res.status);
+    buf = await res.arrayBuffer();
+  }catch(err){
+    console.error(err);
+    uploadStatus.textContent = 'No pude cargar la minuta del sitio (' + MINUTA_URL + '). Revisa que esté subida al repositorio con ese nombre. Si abriste este archivo directo desde tu computador, el navegador lo bloquea; funciona ya publicado. Mientras tanto puedes subir el PDF a mano.';
+    uploadStatus.className = 'status err';
+    setSource('upload');
+    return;
+  }
+  await processBuffer(buf, 'del sitio');
+}
+
+document.getElementById('tabSite').addEventListener('click', ()=>{ setSource('site'); loadSiteMinuta(); });
+document.getElementById('reloadSiteBtn').addEventListener('click', loadSiteMinuta);
+document.getElementById('tabUpload').addEventListener('click', ()=>{
+  setSource('upload');
+  uploadStatus.textContent = ''; uploadStatus.className = 'status';
+});
 
 // ---- PDF grid parsing ----
 // This is built for the JUNAEB monthly minuta layout: a 7-column table
@@ -797,6 +857,9 @@ document.getElementById('genAllBtn').addEventListener('click', async ()=>{
 function slug(s){
   return (s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/(^-|-$)/g,'') || 'dia';
 }
+
+// al abrir la página, intenta cargar la minuta del sitio
+loadSiteMinuta();
 </script>
 </body>
 </html>
