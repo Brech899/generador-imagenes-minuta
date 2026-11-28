@@ -504,6 +504,83 @@ function updateDaySelect(){
   if(prev && Number(prev) < state.days.length) sel.value = prev;
 }
 
+
+// ---- Decoración: patrones, íconos de comida y marco ----
+
+function shade(hex, amt){
+  const n=parseInt(hex.slice(1),16);
+  const f=v=>Math.max(0,Math.min(255,v+amt));
+  return `rgb(${f(n>>16)},${f((n>>8)&255)},${f(n&255)})`;
+}
+function sparkle(ctx,x,y,r){
+  ctx.beginPath();
+  ctx.moveTo(x,y-r); ctx.quadraticCurveTo(x,y,x+r,y); ctx.quadraticCurveTo(x,y,x,y+r);
+  ctx.quadraticCurveTo(x,y,x-r,y); ctx.quadraticCurveTo(x,y,x,y-r); ctx.fill();
+}
+function drawHeaderShapes(ctx, W, H){
+  ctx.save(); ctx.beginPath(); ctx.rect(0,0,W,H); ctx.clip();
+  ctx.fillStyle='rgba(255,255,255,0.10)';
+  ctx.beginPath(); ctx.arc(W-90,40,190,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle='rgba(255,255,255,0.08)';
+  ctx.beginPath(); ctx.arc(W-330,250,95,0,Math.PI*2); ctx.fill();
+  ctx.strokeStyle='rgba(255,255,255,0.28)'; ctx.lineWidth=10;
+  ctx.beginPath(); ctx.arc(W-110,235,62,0,Math.PI*2); ctx.stroke();
+  ctx.setLineDash([2,18]); ctx.lineWidth=8; ctx.lineCap='round';
+  ctx.beginPath(); ctx.arc(W-110,235,96,0,Math.PI*2); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle='rgba(255,255,255,0.75)';
+  sparkle(ctx,W-250,70,20); sparkle(ctx,W-60,150,14); sparkle(ctx,W-400,150,10);
+  ctx.restore();
+}
+function drawBodyDecor(ctx, color, W, H, headerH){
+  ctx.save();
+  // fondo punteado
+  ctx.fillStyle='rgba(38,36,31,0.07)';
+  for(let y=headerH+60;y<H-120;y+=38) for(let x=40;x<W;x+=38){
+    ctx.beginPath(); ctx.arc(x,y,2.2,0,Math.PI*2); ctx.fill();
+  }
+  // arcos concéntricos esquina inferior derecha
+  ctx.strokeStyle=color; ctx.globalAlpha=0.13; ctx.lineWidth=16;
+  [260,200,140].forEach(r=>{ ctx.beginPath(); ctx.arc(W,H,r,0,Math.PI*2); ctx.stroke(); });
+  // círculo suave esquina inferior izquierda
+  ctx.globalAlpha=0.09; ctx.fillStyle=color;
+  ctx.beginPath(); ctx.arc(0,H,150,0,Math.PI*2); ctx.fill();
+  ctx.globalAlpha=0.35; sparkle(ctx,W-70,headerH+80,16); sparkle(ctx,W-120,headerH+130,9);
+  ctx.restore();
+}
+
+function drawHeaderPattern(ctx, dayName, W, H){
+  ctx.save(); ctx.beginPath(); ctx.rect(0,0,W,H); ctx.clip();
+  ctx.fillStyle='rgba(255,255,255,0.14)'; ctx.strokeStyle='rgba(255,255,255,0.16)'; ctx.lineWidth=8;
+  const n = normDay(dayName);
+  if(n==='lunes'){            // lunares
+    for(let r=0;r*44<H+44;r++) for(let c=0;c*44<W+44;c++){
+      ctx.beginPath(); ctx.arc(c*44+(r%2?22:0), r*44, 7, 0, Math.PI*2); ctx.fill();
+    }
+  } else if(n==='martes'){    // rayas diagonales
+    for(let x=-H;x<W;x+=44){ ctx.beginPath(); ctx.moveTo(x,H); ctx.lineTo(x+H,0); ctx.stroke(); }
+  } else if(n==='miercoles'){ // ondas
+    for(let y=20;y<H+36;y+=40){
+      ctx.beginPath();
+      for(let x=0;x<=W;x+=10){ const yy=y+Math.sin(x/28)*9; x?ctx.lineTo(x,yy):ctx.moveTo(x,yy); }
+      ctx.stroke();
+    }
+  } else if(n==='jueves'){    // rombos
+    for(let r=0;r*50<H+50;r++) for(let c=0;c*50<W+50;c++){
+      const x=c*50+(r%2?25:0), y=r*50;
+      ctx.beginPath(); ctx.moveTo(x,y-12); ctx.lineTo(x+12,y); ctx.lineTo(x,y+12); ctx.lineTo(x-12,y); ctx.closePath(); ctx.fill();
+    }
+  } else {                    // zigzag
+    for(let y=20;y<H+40;y+=44){
+      ctx.beginPath();
+      for(let x=0;x<=W;x+=22){ const yy=y+((x/22)%2?10:-10); x?ctx.lineTo(x,yy):ctx.moveTo(x,yy); }
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
+
 // ---- Canvas rendering ----
 function drawMenuCard(ctx, d, schoolName, igHandle){
   const W = 1080, H = 1080;
@@ -516,7 +593,9 @@ function drawMenuCard(ctx, d, schoolName, igHandle){
 
   // header block
   const headerH = 300;
-  ctx.fillStyle = color;
+  const g = ctx.createLinearGradient(0,0,0,headerH);
+  g.addColorStop(0, shade(color,-38)); g.addColorStop(1, color);
+  ctx.fillStyle = g;
   ctx.fillRect(0,0,W,headerH);
 
   // scalloped edge (torn ticket look)
@@ -534,6 +613,10 @@ function drawMenuCard(ctx, d, schoolName, igHandle){
   ctx.closePath();
   ctx.fill();
 
+  // diseño del encabezado + ícono del plato
+  drawHeaderPattern(ctx, d.day, W, headerH);
+  drawHeaderShapes(ctx, W, headerH);
+
   // day name
   ctx.fillStyle = '#FBF3E4';
   ctx.textBaseline = 'alphabetic';
@@ -545,6 +628,8 @@ function drawMenuCard(ctx, d, schoolName, igHandle){
   ctx.globalAlpha = 0.92;
   ctx.fillText(d.date || '', 64, 225);
   ctx.globalAlpha = 1;
+
+  drawBodyDecor(ctx, color, W, H, headerH);
 
   // meal sections: desayuno first, then almuerzo, each with its own label
   const breakfast = (d.breakfast||[]).filter(Boolean);
@@ -560,9 +645,12 @@ function drawMenuCard(ctx, d, schoolName, igHandle){
 
   function drawSection(label, items){
     if(items.length === 0) return;
-    ctx.fillStyle = color;
     ctx.font = `800 ${labelSize}px Arial, Helvetica, sans-serif`;
-    ctx.fillText(label, 60, y);
+    const tw = ctx.measureText(label).width;
+    ctx.fillStyle = color;
+    ctx.beginPath(); ctx.roundRect(60, y-labelSize-6, tw+40, labelSize+20, (labelSize+20)/2); ctx.fill();
+    ctx.fillStyle = '#FBF3E4';
+    ctx.fillText(label, 80, y);
     y += labelSize + fontSize*0.55;
     ctx.font = `500 ${fontSize}px Arial, Helvetica, sans-serif`;
     items.forEach(item=>{
@@ -595,6 +683,15 @@ function drawMenuCard(ctx, d, schoolName, igHandle){
   ctx.textAlign = 'right';
   ctx.fillText(igHandle || '', W-60, H-60);
   ctx.textAlign = 'left';
+
+  // marco del color del día
+  ctx.strokeStyle = color; ctx.lineWidth = 12;
+  ctx.strokeRect(6, 6, W-12, H-12);
+  ctx.save(); ctx.globalAlpha = 0.45; ctx.lineWidth = 3; ctx.setLineDash([4,10]); ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.roundRect(26, 26, W-52, H-52, 26); ctx.stroke(); ctx.restore();
+  // adorno central en la línea del pie
+  ctx.fillStyle = '#FBF3E4'; ctx.fillRect(W/2-26, H-122, 52, 24);
+  ctx.fillStyle = color; sparkle(ctx, W/2, H-110, 14);
 }
 
 function wrapText(ctx, text, x, y, maxWidth, lineHeight){
